@@ -224,7 +224,7 @@ function saveState(){
     localStorage.setItem(SAVE_KEY,JSON.stringify(payload));
   }catch(e){
     if(e.name==='QuotaExceededError'){
-      showToast('Storage full — try reducing photos per item.','#BA7517');
+      showToast('Phone storage full: progress after this point is not saved. Submit the report soon.','#BA7517');
     }
   }
 }
@@ -442,12 +442,36 @@ function handlePhoto(e){
   const k=unitKey+'-'+i;
   const reader=new FileReader();
   reader.onload=ev=>{
-    if(!photos[sid][k])photos[sid][k]=[];
-    photos[sid][k].push(ev.target.result);
-    saveState();
-    render();
+    shrinkPhoto(ev.target.result).then(small=>{
+      if(!photos[sid][k])photos[sid][k]=[];
+      photos[sid][k].push(small);
+      saveState();
+      render();
+    });
   };
   reader.readAsDataURL(file);
+}
+
+// Shrink a photo before saving so a paused walkthrough fits in the phone's
+// storage (about 5 MB per site). Longest side 1024 px, JPEG quality 0.65,
+// roughly 80 to 200 KB each. Falls back to the original if it can't decode.
+const PHOTO_MAX_SIDE=1024, PHOTO_QUALITY=0.65;
+function shrinkPhoto(dataUrl){
+  return new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>{
+      try{
+        const scale=Math.min(1,PHOTO_MAX_SIDE/Math.max(img.naturalWidth,img.naturalHeight));
+        const w=Math.round(img.naturalWidth*scale), h=Math.round(img.naturalHeight*scale);
+        const c=document.createElement('canvas'); c.width=w; c.height=h;
+        const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);
+        const out=c.toDataURL('image/jpeg',PHOTO_QUALITY);
+        resolve(out.length<dataUrl.length?out:dataUrl);
+      }catch(e){resolve(dataUrl);}
+    };
+    img.onerror=()=>resolve(dataUrl);
+    img.src=dataUrl;
+  });
 }
 
 function showReport(){
